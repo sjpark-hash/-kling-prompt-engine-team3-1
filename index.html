@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kling AI 프롬프트 엔진 · 3팀</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --panel: #ffffff;
+    --ink: #1c1c1a;
+    --muted: #6b6a66;
+    --line: #e3e1db;
+    --accent: #2d5b4a;
+    --accent-soft: #e6efe9;
+    --warn: #a8461e;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); line-height: 1.5; padding: 0 0 80px;
+  }
+  header {
+    padding: 28px 24px 20px; border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+  }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  header .team-tag {
+    font-size: 12px; color: var(--accent); background: var(--accent-soft);
+    padding: 3px 9px; border-radius: 999px; font-weight: 600;
+  }
+  header .session { font-size: 12px; color: var(--muted); }
+  main { max-width: 880px; margin: 0 auto; padding: 24px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 22px; margin-bottom: 18px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 14px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+  .mode-toggle { display: flex; gap: 8px; margin-bottom: 4px; }
+  .mode-toggle button {
+    flex: 1; padding: 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); font-size: 14px; cursor: pointer; font-weight: 600; color: var(--ink);
+  }
+  .mode-toggle button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .field .hint { font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 6px;
+    font-size: 14px; font-family: var(--sans); background: #fff; color: var(--ink);
+  }
+  .field textarea { resize: vertical; min-height: 44px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .required::after { content: ' *'; color: var(--warn); }
+  .btn-primary {
+    width: 100%; padding: 13px; border-radius: 8px; border: none;
+    background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-ghost {
+    padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent;
+    font-size: 12px; cursor: pointer; color: var(--muted);
+  }
+  .output-mode { display: flex; gap: 8px; margin-bottom: 16px; }
+  .output-mode label { font-size: 13px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .section-title { font-size: 13px; font-weight: 700; margin: 18px 0 8px; color: var(--accent); }
+  .prompt-box {
+    background: #fbfaf7; border: 1px solid var(--line); border-radius: 8px; padding: 14px;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+    position: relative;
+  }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px; font-size: 11px; padding: 5px 10px;
+    border-radius: 5px; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--muted);
+  }
+  .qa-list { font-size: 13px; }
+  .qa-list li { margin-bottom: 4px; list-style: none; }
+  .qa-pass { color: var(--accent); }
+  .qa-fail { color: var(--warn); font-weight: 700; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .warn-banner {
+    background: #fbeee6; border: 1px solid #e8c7b0; color: var(--warn);
+    padding: 10px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px;
+  }
+  .subject-card {
+    font-family: var(--mono); font-size: 12px; background: var(--accent-soft);
+    border-radius: 6px; padding: 12px; white-space: pre-wrap;
+  }
+  .footer-note { text-align: center; font-size: 12px; color: var(--muted); margin-top: 30px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Kling AI 프롬프트 엔진 <span class="team-tag">3팀</span></h1>
+  <span class="session" id="sessionLabel">Session: 약 0/20</span>
+</header>
+
+<main>
+
+  <div class="card">
+    <h2>1. 작업 유형</h2>
+    <div class="mode-toggle">
+      <button id="modeImageBtn" class="active" onclick="setMode('이미지')">첫 프레임용 이미지</button>
+      <button id="modeVideoBtn" onclick="setMode('영상')">영상 전용 동적</button>
+    </div>
+  </div>
+
+  <div class="card" id="subjectCardPanel">
+    <h2>2. 고정된 피사체 (선택)</h2>
+    <div id="subjectCardEmpty" class="status">아직 고정된 피사체가 없습니다. 아래 양식을 채워 생성하면 자동으로 저장됩니다.</div>
+    <div id="subjectCardView" class="hidden">
+      <div class="subject-card" id="subjectCardText"></div>
+      <div style="margin-top:10px; display:flex; gap:8px;">
+        <button class="btn-ghost" onclick="clearSubjectProfile()">피사체 초기화</button>
+        <button class="btn-ghost" onclick="copyText(document.getElementById('subjectCardText').innerText)">카드 복사</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. 입력 양식</h2>
+    <form id="promptForm" onsubmit="return false;">
+      <div class="field">
+        <label class="required">피사체 카테고리</label>
+        <select id="category">
+          <option value="인물">인물</option>
+          <option value="제품">제품</option>
+          <option value="동물">동물</option>
+          <option value="기타">기타</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="required">인물 수 (인물 선택 시)</label>
+        <select id="personCount">
+          <option value="1">1인</option>
+          <option value="2">2인 이상</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="required">피사체 상세 묘사</label>
+        <div class="hint">"이전과 동일"이라고 입력하면 고정된 피사체를 재사용합니다.</div>
+        <textarea id="subjectDesc" placeholder="예: 1인 30대 여성 | 검은 단발머리 | 베이지 오버핏 후드티 | 회색 트레이닝 긴바지"></textarea>
+      </div>
+      <div class="field">
+        <label class="required" id="actionLabel">동작/물리</label>
+        <textarea id="actionDesc" placeholder="예: 거울 앞에서 스마트폰을 들고 뱃살을 만지며 한숨을 쉼"></textarea>
+      </div>
+      <div class="field">
+        <label class="required">배경</label>
+        <input id="background" placeholder="예: 약간 어질러진 현실적인 자취방 거실">
+      </div>
+
+      <div class="field">
+        <label class="required">카메라 앵글/모션</label>
+        <input id="camera" placeholder="예: 거울 셀카 앵글 / 자연스러운 핸드헬드">
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label>화면 비율</label>
+          <select id="aspectRatio">
+            <option value="9:16" selected>9:16 (세로)</option>
+            <option value="16:9">16:9 (가로)</option>
+            <option value="1:1">1:1 (정방형)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="required">복장 예외</label>
+          <select id="dressException">
+            <option value="OFF">OFF (긴 하의 강제)</option>
+            <option value="ON">ON (레저 의상 허용)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label>조명</label>
+          <input id="lighting" placeholder="미입력 시 기본값 적용">
+        </div>
+        <div class="field">
+          <label>분위기/스타일</label>
+          <input id="moodStyle" placeholder="미입력 시 기본값 적용">
+        </div>
+      </div>
+
+      <div id="videoOnlyFields" class="hidden">
+        <div class="row2">
+          <div class="field">
+            <label class="required">클립 길이</label>
+            <select id="clipLength">
+              <option value="5s">5초</option>
+              <option value="10s">10초</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>동작 템포</label>
+            <select id="tempo">
+              <option value="자동">자동</option>
+              <option value="빠름">빠름</option>
+              <option value="보통">보통</option>
+              <option value="느림">느림</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label class="required">대사</label>
+            <select id="dialogueOn">
+              <option value="OFF">OFF (침묵)</option>
+              <option value="ON">ON (립싱크)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="required">극적 장치</label>
+            <select id="dramaticStage">
+              <option value="OFF">OFF</option>
+              <option value="1">1단계 (스냅)</option>
+              <option value="2">2단계 (탄성 변형)</option>
+              <option value="3">3단계 (1000fps 슬로우)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>첫 프레임 즉시 시작</label>
+            <select id="instantStart">
+              <option value="OFF">OFF</option>
+              <option value="ON">ON</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>사운드/BGM</label>
+            <input id="bgm" placeholder="예: 빠르고 경쾌한 비트">
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="submitBtn" onclick="handleSubmit()">🚀 프롬프트 생성</button>
+      <div class="status" id="statusLine"></div>
+    </form>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2>4. 결과</h2>
+    <div class="output-mode">
+      <label><input type="radio" name="outMode" value="quick" onchange="renderResult()"> Quick Mode</label>
+      <label><input type="radio" name="outMode" value="pro" checked onchange="renderResult()"> Professional Mode</label>
+    </div>
+    <div id="resultBody"></div>
+  </div>
+
+  <div class="footer-note">규칙 로직은 브라우저에서 실행되고, 자유서술 번역만 Gemini API로 처리됩니다. 사내 전용 도구입니다.</div>
+
+</main>
+
+<script src="rule-engine.js"></script>
+<script>
+let currentMode = '이미지';
+let lastResult = null;
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('modeImageBtn').classList.toggle('active', mode === '이미지');
+  document.getElementById('modeVideoBtn').classList.toggle('active', mode === '영상');
+  document.getElementById('videoOnlyFields').classList.toggle('hidden', mode !== '영상');
+  document.getElementById('actionLabel').textContent = mode === '영상' ? '동작/물리 (이어질 연속 동작)' : '동작/물리 (정지 포즈)';
+}
+
+function refreshSubjectPanel() {
+  const profile = RuleEngine.loadSubjectProfile();
+  const empty = document.getElementById('subjectCardEmpty');
+  const view = document.getElementById('subjectCardView');
+  if (!profile) { empty.classList.remove('hidden'); view.classList.add('hidden'); return; }
+  empty.classList.add('hidden'); view.classList.remove('hidden');
+  document.getElementById('subjectCardText').textContent =
+`[피사체 프로필 카드 v1]
+카테고리: ${profile.category}
+상세묘사: ${profile.subjectDesc}
+일관성키워드: ${profile.consistency}`;
+}
+
+function clearSubjectProfile() {
+  localStorage.removeItem('kling_engine_subject');
+  refreshSubjectPanel();
+}
+
+function refreshSessionLabel() {
+  const turn = parseInt(localStorage.getItem('kling_engine_turn') || '0', 10);
+  const label = document.getElementById('sessionLabel');
+  label.textContent = `Session: 약 ${turn}/20`;
+  if (turn >= 20) label.textContent += ' 🛑 새 세션 권장';
+  else if (turn >= 15) label.textContent += ' ⚠️';
+}
+
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    const s = document.getElementById('statusLine');
+    s.textContent = '복사되었습니다.';
+    setTimeout(() => { s.textContent = ''; }, 1500);
+  });
+}
+
+// 429 대응: 지수 백오프 재시도 (분당 15건 한도 완충)
+async function callGenerateAPI(payload, attempt = 0) {
+  const res = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 429 && attempt < 3) {
+    const wait = (attempt + 1) * 2000;
+    document.getElementById('statusLine').textContent = `요청이 많아 ${wait/1000}초 후 재시도합니다...`;
+    await new Promise(r => setTimeout(r, wait));
+    return callGenerateAPI(payload, attempt + 1);
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `요청 실패 (${res.status})`);
+  }
+  return res.json();
+}
+
+async function handleSubmit() {
+  const statusLine = document.getElementById('statusLine');
+  const submitBtn = document.getElementById('submitBtn');
+
+  const category = document.getElementById('category').value;
+  const personCount = parseInt(document.getElementById('personCount').value, 10);
+  let subjectDesc = document.getElementById('subjectDesc').value.trim();
+  const actionDesc = document.getElementById('actionDesc').value.trim();
+  const background = document.getElementById('background').value.trim();
+  const camera = document.getElementById('camera').value.trim();
+  const aspectRatio = document.getElementById('aspectRatio').value;
+  const dressException = document.getElementById('dressException').value;
+  let lighting = document.getElementById('lighting').value.trim();
+  let moodStyle = document.getElementById('moodStyle').value.trim();
+
+  // C4: 핵심 필드 누락 검증
+  const missing = [];
+  if (!subjectDesc) missing.push('피사체 상세 묘사');
+  if (!actionDesc) missing.push('동작/물리');
+  if (!background) missing.push('배경');
+  if (!camera) missing.push('카메라 앵글/모션');
+  if (missing.length) {
+    statusLine.textContent = `⚠️ 다음 필수 필드를 입력해주세요: ${missing.join(', ')}`;
+    return;
+  }
+
+  // C3: "이전과 동일" 처리
+  const existingProfile = RuleEngine.loadSubjectProfile();
+  let consistency;
+  let usedPreviousSubject = false;
+  if ((subjectDesc === '이전과 동일' || subjectDesc === '이전과동일') && existingProfile) {
+    subjectDesc = existingProfile.subjectDesc;
+    consistency = existingProfile.consistency;
+    usedPreviousSubject = true;
+  } else {
+    consistency = RuleEngine.buildConsistencyKeyword(category, personCount);
+  }
+
+  // C4: 선택 필드 기본값
+  const appliedDefaults = [];
+  if (!lighting) { lighting = RuleEngine.DEFAULTS.lighting; appliedDefaults.push('조명'); }
+  if (!moodStyle) { moodStyle = RuleEngine.DEFAULTS.moodStyle; appliedDefaults.push('분위기/스타일'); }
+
+  // D8: 화면비율 구도 키워드
+  const aspectKeyword = RuleEngine.ASPECT_KEYWORDS[aspectRatio] || RuleEngine.ASPECT_KEYWORDS['9:16'];
+  const cameraFull = `${camera}, ${aspectKeyword}`;
+
+  // D7: UGC 트리거 감지
+  const isUGC = RuleEngine.detectUGC(moodStyle) || RuleEngine.detectUGC(actionDesc) || RuleEngine.detectUGC(background);
+
+  let videoFields = {};
+  let dialogueBlock = { positive: '', negative: [] };
+  let dramaticInfo = { positive: '', physics: null };
+  let clipInfo = null;
+
+  if (currentMode === '영상') {
+    const dialogueOn = document.getElementById('dialogueOn').value;
+    const dramaticStage = document.getElementById('dramaticStage').value;
+    const instantStart = document.getElementById('instantStart').value;
+    const bgm = document.getElementById('bgm').value.trim();
+    const tempo = document.getElementById('tempo').value;
+    clipInfo = RuleEngine.normalizeClipLength(document.getElementById('clipLength').value);
+
+    const emotionPhrase = dialogueOn === 'OFF' ? RuleEngine.findEmotionPhrase(actionDesc) : null;
+    const needsEmotionWorkaround = dialogueOn === 'OFF' && !emotionPhrase;
+    dialogueBlock = RuleEngine.buildDialogueBlock(dialogueOn, emotionPhrase);
+    dramaticInfo = RuleEngine.buildDramaticDevice(dramaticStage);
+
+    videoFields = { dialogueOn, dramaticStage, instantStart, bgm, tempo, needsEmotionWorkaround, clipInfo };
+  }
+
+  // D4: 복장 예외 추가 키워드
+  const attireExtra = RuleEngine.buildAttireExtra(dressException, isUGC);
+
+  submitBtn.disabled = true;
+  statusLine.textContent = 'Gemini로 자유서술 번역 중...';
+
+  try {
+    const uiConflictNote = currentMode === '영상'
+      ? '클링 UI에서 카메라 무빙을 별도 설정할 경우 텍스트 프롬프트와 충돌할 수 있으니 한쪽으로 일원화 권장'
+      : null;
+    const dressExceptionNote = dressException === 'ON'
+      ? '복장 예외 ON — 속옷/누드는 영구 차단됩니다.' : null;
+
+    const apiResult = await callGenerateAPI({
+      mode: currentMode, category, subjectDesc, actionDesc, background,
+      lighting: appliedDefaults.includes('조명') ? null : lighting,
+      moodStyle: appliedDefaults.includes('분위기/스타일') ? null : moodStyle,
+      physicsHint: currentMode === '영상' ? (dramaticInfo.physics || 'weight transfer, ground contact') : null,
+      needsEmotionWorkaround: videoFields.needsEmotionWorkaround || false,
+      dressExceptionNote, uiConflictNote,
+    });
+
+    // ---- Positive 조립 (Stage 3, 배치순서 절대 고정) ----
+    const subjectAttirePhrase = `${apiResult.subjectPhrase_en}${attireExtra ? ', ' + attireExtra : ''}`;
+
+    let actionTempoPhrase = apiResult.actionPhrase_en;
+    if (currentMode === '영상') {
+      const parts = [actionTempoPhrase];
+      if (dialogueBlock.positive) parts.push(dialogueBlock.positive);
+      if (dramaticInfo.positive) parts.push(dramaticInfo.positive);
+      if (videoFields.instantStart === 'ON') parts.push('The video starts instantly with the described action');
+      actionTempoPhrase = parts.filter(Boolean).join(', ');
+    } else {
+      actionTempoPhrase += ', still shot, static photo, freeze frame, sharp focus';
+    }
+
+    let moodStylePhrase = apiResult.moodStylePhrase_en || moodStyle;
+    if (isUGC && !(currentMode === '이미지' || dramaticInfo.clearUGCDegradation)) {
+      moodStylePhrase += ', imperfect footage, slight grain, shot on smartphone';
+    }
+    if (currentMode === '영상' && videoFields.bgm) {
+      moodStylePhrase += `, fast-paced edit matching upbeat rhythm`;
+    }
+
+    const positive = RuleEngine.assemblePositive({
+      camera: cameraFull,
+      subjectAttire: subjectAttirePhrase,
+      actionTempo: actionTempoPhrase,
+      background: apiResult.backgroundPhrase_en,
+      lighting: apiResult.lightingPhrase_en || lighting,
+      moodStyle: moodStylePhrase,
+      consistency: consistency,
+    });
+
+    // ---- Negative 조립 (Stage 4) ----
+    const negativeResult = RuleEngine.assembleNegative({
+      category, mode: currentMode, dressException,
+      dialogueOn: videoFields.dialogueOn || 'ON', // 이미지 모드는 대사 규칙 미적용
+      dramaticStage: videoFields.dramaticStage || 'OFF',
+    });
+
+    const qa = RuleEngine.runQA({ positive, negative: negativeResult.full, mode: currentMode });
+
+    // ---- 피사체 프로필 카드 저장 (C3) ----
+    RuleEngine.saveSubjectProfile({ category, subjectDesc, consistency });
+    refreshSubjectPanel();
+
+    const turn = RuleEngine.nextTurn();
+    refreshSessionLabel();
+
+    lastResult = {
+      positive, negative: negativeResult, qa,
+      directingAnalysis: apiResult.directingAnalysis_ko,
+      appliedDefaults, usedPreviousSubject, clipInfo, turn, mode: currentMode,
+    };
+    document.getElementById('resultCard').classList.remove('hidden');
+    renderResult();
+    statusLine.textContent = '완료.';
+  } catch (err) {
+    statusLine.textContent = `오류: ${err.message}`;
+  } finally {
+    submitBtn.disabled = false;
+  }
+}
+
+function renderResult() {
+  if (!lastResult) return;
+  const outMode = document.querySelector('input[name=outMode]:checked').value;
+  const body = document.getElementById('resultBody');
+  const r = lastResult;
+
+  let html = '';
+
+  if (outMode === 'pro') {
+    html += `<div class="section-title">📱 디렉팅 분석</div>
+      <div class="prompt-box">${r.directingAnalysis || '(분석 없음)'}${r.appliedDefaults.length ? `\n\n기본값 적용됨: ${r.appliedDefaults.join(', ')}` : ''}${r.clipInfo && r.clipInfo.corrected ? `\n클립 길이 보정: "${r.clipInfo.original}" → ${r.clipInfo.value}` : ''}${r.usedPreviousSubject ? '\n\n"이전과 동일" 입력 감지 — 고정된 피사체를 재사용했습니다.' : ''}</div>`;
+
+    html += `<div class="section-title">🛡️ 사전 리스크 점검 & 가변 네거티브</div>
+      <div class="prompt-box">Priority A (항상): ${r.negative.priorityA.join(', ') || '(없음)'}
+Priority B (조건 해당): ${r.negative.priorityB.join(', ') || '(없음)'}
+Priority C (스타일, 최대 5개): ${r.negative.priorityC.join(', ') || '(없음)'}</div>`;
+
+    html += `<div class="section-title">🔍 Self-QA 점검 결과</div>
+      <ul class="qa-list">${r.qa.map(c => `<li class="${c.pass ? 'qa-pass' : 'qa-fail'}">${c.pass ? '✅' : '❌'} ${c.label}</li>`).join('')}</ul>`;
+  }
+
+  html += `<div class="section-title">🚀 최종 클링 프롬프트</div>
+    <div class="prompt-box">Positive: ${escapeHtml(r.positive)}<button class="copy-btn" onclick="copyText(lastResult.positive)">복사</button></div>
+    <div class="prompt-box" style="margin-top:8px;">Negative: ${escapeHtml(r.negative.full)}<button class="copy-btn" onclick="copyText(lastResult.negative.full)">복사</button></div>`;
+
+  body.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// 초기화
+refreshSubjectPanel();
+refreshSessionLabel();
+</script>
+</body>
+</html>
